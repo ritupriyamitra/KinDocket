@@ -18,13 +18,13 @@ import {
 import { getDb, getUploadsDir } from "./db";
 import type { CourtLevelId, DeadlineTypeId, UserRoleId } from "./constants";
 
-export async function loginAction(formData: FormData) {
+export async function loginAction(formData: FormData): Promise<void> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
 
   const user = getUserByEmail(email);
   if (!user || !verifyPassword(password, user.password_hash)) {
-    return { error: "Invalid email or password" };
+    redirect("/login?error=invalid");
   }
 
   await createSession({
@@ -36,7 +36,7 @@ export async function loginAction(formData: FormData) {
   redirect("/dashboard");
 }
 
-export async function logoutAction() {
+export async function logoutAction(): Promise<void> {
   await destroySession();
   redirect("/login");
 }
@@ -47,14 +47,14 @@ export async function requireSession() {
   return session;
 }
 
-export async function createCaseAction(formData: FormData) {
+export async function createCaseAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session)) return { error: "Only administrators can create cases" };
+  if (!isAdmin(session)) return;
 
   const title = String(formData.get("title") ?? "").trim();
   const state = String(formData.get("state") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
-  if (!title) return { error: "Case title is required" };
+  if (!title) return;
 
   const id = uuid();
   getDb()
@@ -66,9 +66,9 @@ export async function createCaseAction(formData: FormData) {
   redirect(`/cases/${id}`);
 }
 
-export async function addCourtTrackAction(formData: FormData) {
+export async function addCourtTrackAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session)) return { error: "Only administrators can add court tracks" };
+  if (!isAdmin(session)) return;
 
   const caseId = String(formData.get("caseId"));
   const courtLevel = String(formData.get("courtLevel")) as CourtLevelId;
@@ -83,14 +83,11 @@ export async function addCourtTrackAction(formData: FormData) {
     .run(id, caseId, courtLevel, label || null, docketNumber || null);
 
   revalidatePath(`/cases/${caseId}`);
-  return { ok: true };
 }
 
-export async function createDeadlineAction(formData: FormData) {
+export async function createDeadlineAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session) && session.role !== "family") {
-    return { error: "You do not have permission to add deadlines" };
-  }
+  if (!isAdmin(session) && session.role !== "family") return;
 
   const caseId = String(formData.get("caseId"));
   const courtTrackId = String(formData.get("courtTrackId") || "") || null;
@@ -101,7 +98,7 @@ export async function createDeadlineAction(formData: FormData) {
   const notes = String(formData.get("notes") ?? "").trim();
   const expectedFrom = String(formData.get("expectedFrom") ?? "").trim();
 
-  if (!title || !dueAt) return { error: "Title and due date are required" };
+  if (!title || !dueAt) return;
 
   const id = uuid();
   getDb()
@@ -124,28 +121,26 @@ export async function createDeadlineAction(formData: FormData) {
   revalidatePath("/dashboard");
   revalidatePath("/deadlines");
   revalidatePath(`/cases/${caseId}`);
-  return { ok: true };
 }
 
-export async function completeDeadlineAction(formData: FormData) {
-  const session = await requireSession();
+export async function completeDeadlineAction(formData: FormData): Promise<void> {
+  await requireSession();
   const id = String(formData.get("id"));
   getDb()
     .prepare(`UPDATE deadlines SET completed_at = datetime('now') WHERE id = ?`)
     .run(id);
   revalidatePath("/dashboard");
   revalidatePath("/deadlines");
-  return { ok: true };
 }
 
-export async function createDocumentAction(formData: FormData) {
+export async function createDocumentAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session)) return { error: "Only administrators can add documents" };
+  if (!isAdmin(session)) return;
 
   const courtTrackId = String(formData.get("courtTrackId"));
   const title = String(formData.get("title") ?? "").trim();
   const lastWorkedNote = String(formData.get("lastWorkedNote") ?? "").trim();
-  if (!title) return { error: "Document title is required" };
+  if (!title) return;
 
   const id = uuid();
   getDb()
@@ -162,15 +157,15 @@ export async function createDocumentAction(formData: FormData) {
   redirect(`/documents/${id}`);
 }
 
-export async function uploadDocumentVersionAction(formData: FormData) {
+export async function uploadDocumentVersionAction(formData: FormData): Promise<void> {
   const session = await requireSession();
   const documentId = String(formData.get("documentId"));
   if (!isAdmin(session) && !userCanAccessResource(session, "document", documentId)) {
-    return { error: "Access denied" };
+    return;
   }
 
   const file = formData.get("file") as File | null;
-  if (!file || file.size === 0) return { error: "Choose a file to upload" };
+  if (!file || file.size === 0) return;
 
   const notes = String(formData.get("notes") ?? "").trim();
   const mistakes = String(formData.get("mistakes") ?? "").trim();
@@ -220,20 +215,19 @@ export async function uploadDocumentVersionAction(formData: FormData) {
 
   revalidatePath(`/documents/${documentId}`);
   revalidatePath(`/cases/${doc.case_id}`);
-  return { ok: true, versionNumber };
 }
 
-export async function inviteUserAction(formData: FormData) {
+export async function inviteUserAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session)) return { error: "Only administrators can invite users" };
+  if (!isAdmin(session)) return;
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const name = String(formData.get("name") ?? "").trim();
   const role = String(formData.get("role")) as UserRoleId;
   const password = String(formData.get("password") ?? "changeme");
 
-  if (!email || !name) return { error: "Email and name are required" };
-  if (getUserByEmail(email)) return { error: "User already exists" };
+  if (!email || !name) return;
+  if (getUserByEmail(email)) return;
 
   const id = uuid();
   const hash = bcrypt.hashSync(password, 10);
@@ -242,12 +236,11 @@ export async function inviteUserAction(formData: FormData) {
     .run(id, email, hash, name, role);
 
   revalidatePath("/team");
-  return { ok: true };
 }
 
-export async function grantAccessAction(formData: FormData) {
+export async function grantAccessAction(formData: FormData): Promise<void> {
   const session = await requireSession();
-  if (!isAdmin(session)) return { error: "Only administrators can grant access" };
+  if (!isAdmin(session)) return;
 
   const userId = String(formData.get("userId"));
   const resourceType = String(formData.get("resourceType"));
@@ -262,14 +255,13 @@ export async function grantAccessAction(formData: FormData) {
 
   revalidatePath("/team");
   revalidatePath(`/documents/${resourceId}`);
-  return { ok: true };
 }
 
-export async function updateMotionCheckpointAction(formData: FormData) {
+export async function updateMotionCheckpointAction(formData: FormData): Promise<void> {
   const session = await requireSession();
   const documentId = String(formData.get("documentId"));
   if (!isAdmin(session) && !userCanAccessResource(session, "document", documentId)) {
-    return { error: "Access denied" };
+    return;
   }
 
   const motionStatus = String(formData.get("motionStatus") ?? "").trim();
@@ -280,5 +272,4 @@ export async function updateMotionCheckpointAction(formData: FormData) {
     .run(motionStatus, lastWorkedNote, documentId);
 
   revalidatePath(`/documents/${documentId}`);
-  return { ok: true };
 }

@@ -2,7 +2,13 @@ import { loginAction } from "@/lib/actions";
 import { BRAND } from "@/lib/brand";
 import { BrandLogo } from "@/components/brand-logo";
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { error } = await searchParams;
+
   return (
     <div
       className="flex min-h-full flex-col items-center justify-center px-4 py-12"
@@ -15,6 +21,11 @@ export default function LoginPage() {
         <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--brand-muted)" }}>
           {BRAND.subline}
         </p>
+        {error === "invalid" && (
+          <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+            Invalid email or password. Try again.
+          </p>
+        )}
         <form action={loginAction} className="mt-8 space-y-4">
           <div>
             <label htmlFor="email" className="block text-sm font-medium" style={{ color: "var(--brand-ink)" }}>
@@ -33,7 +44,7 @@ export default function LoginPage() {
           </button>
         </form>
         <p className="mt-6 text-xs" style={{ color: "var(--brand-muted)" }}>
-          First-time setup: <strong>admin@local.dev</strong> / <strong>changeme</strong>
+          Set <strong>ADMIN_EMAIL</strong> and <strong>ADMIN_PASSWORD</strong> in Vercel env vars for production login.
         </p>
       </div>
       <p className="mt-8 max-w-md text-center text-xs leading-relaxed" style={{ color: "var(--brand-muted)" }}>

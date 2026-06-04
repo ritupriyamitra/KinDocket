@@ -4,27 +4,41 @@ import path from "path";
 import bcrypt from "bcryptjs";
 import { v4 as uuid } from "uuid";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "court-case-hub.db");
-const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
+/** Vercel serverless only allows writes under /tmp; local dev uses ./data */
+function getDataDir() {
+  if (process.env.VERCEL) {
+    return path.join("/tmp", "kindocket-data");
+  }
+  return path.join(process.cwd(), "data");
+}
+
+function getDataPaths() {
+  const dataDir = getDataDir();
+  return {
+    dataDir,
+    dbPath: path.join(dataDir, "court-case-hub.db"),
+    uploadsDir: path.join(dataDir, "uploads"),
+  };
+}
 
 let db: Database.Database | null = null;
 
 function ensureDirs() {
-  for (const dir of [DATA_DIR, UPLOADS_DIR]) {
+  const { dataDir, uploadsDir } = getDataPaths();
+  for (const dir of [dataDir, uploadsDir]) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   }
 }
 
 export function getUploadsDir() {
   ensureDirs();
-  return UPLOADS_DIR;
+  return getDataPaths().uploadsDir;
 }
 
 export function getDb() {
   if (db) return db;
   ensureDirs();
-  db = new Database(DB_PATH);
+  db = new Database(getDataPaths().dbPath);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   initSchema(db);
